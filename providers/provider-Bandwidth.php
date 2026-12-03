@@ -87,7 +87,7 @@ class Bandwidth extends providerBase
             'media' => $this->media_urls($id)
         );
         if ($message) {
-            $attr['text'] = $message;
+            $req['text'] = $message;
         }
 
         $this->sendBandwidth($req, $id);
