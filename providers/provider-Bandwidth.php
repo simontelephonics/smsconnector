@@ -300,25 +300,28 @@ class Bandwidth extends providerBase
 
                 if (isset($sms->message->media[0])) {
                     foreach ($sms->message->media as $media) {
+                        $purl = parse_url($media);
+                        $name = $msgid . basename($purl['path']);
+                        $path_parts = pathinfo($purl['path']);
+                        $ext = strtolower($path_parts['extension'] ?? '');
+
+                        // SMIL is MMS layout markup, not something to show the
+                        // user, so skip it before spending a download on it.
+                        // Depending on the sending phone it arrives as *.smil
+                        // or as smil.xml.
+                        if ($ext === 'smil' || strtolower(basename($purl['path'])) === 'smil.xml') {
+                            continue;
+                        }
+
                         $img = $this->fetchMedia($media);
                         if ($img === null) {
                             continue;
                         }
-                        $purl = parse_url($media);
-                        $name = $msgid . basename($purl['path']);
-                        $path_parts = pathinfo($purl['path']);
-                        $ext = $path_parts['extension'];
 
-                        switch ($ext) {
-                            case 'smil':
-                                break;
-                            default:
-                                try {
-                                    $connector->addMedia($msgid, $name, $img);
-                                } catch (\Exception $e) {
-                                    throw new \Exception(sprintf(_('Unable to store MMS media: %s'), $e->getMessage()));
-                                }
-                                break;
+                        try {
+                            $connector->addMedia($msgid, $name, $img);
+                        } catch (\Exception $e) {
+                            throw new \Exception(sprintf(_('Unable to store MMS media: %s'), $e->getMessage()));
                         }
                     }
                 }
