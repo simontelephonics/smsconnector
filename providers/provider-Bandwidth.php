@@ -266,7 +266,7 @@ class Bandwidth extends providerBase
             
             if (!$user || !$password || $user !== $config['callback_user_id'] || $password !== $config['callback_password']) {
                 freepbx_log(FPBX_LOG_INFO, sprintf(_('Callback authentication failed for %s'), $this->nameRaw));
-                freepbx_log(FPBX_LOG_INFO, sprintf(_('From Bandwidth. Pass: %s, User: %s'), $password, $user));
+                freepbx_log(FPBX_LOG_INFO, sprintf(_('From Bandwidth. User: %s'), $user));
                 return 401;
             }
         }
