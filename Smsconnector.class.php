@@ -3,6 +3,10 @@ namespace FreePBX\modules;
 use BMO;
 use FreePBX_Helpers;
 use PDO;
+use FreePBX\modules\Smsconnector\SmsNumber;
+
+require_once __DIR__ . '/SmsNumber.php';
+
 class Smsconnector extends FreePBX_Helpers implements BMO
 {
 	const adapterName = 'Smsconnector';
@@ -64,6 +68,10 @@ class Smsconnector extends FreePBX_Helpers implements BMO
 		else
 		{
 			out(_('Skip: the path already exists!'));
+		}
+		// An incompatible SMS schema must not prevent use of other providers.
+		if (!Smsconnector\Provider\DidwwInbox::hasTransactionalTables($this->Database)) {
+			out(_('DIDWW inbound SMS requires visible InnoDB tables sms_messages and smsconnector_didww_receipts.'));
 		}
 		// if daemon got installed in 16.0.13, remove it
 		if (class_exists('FreePBX\modules\Pm2') && $this->FreePBX->Pm2->getStatus("smsconnector-sipsms"))
@@ -463,12 +471,12 @@ class Smsconnector extends FreePBX_Helpers implements BMO
 		$did = $actualTo = NULL;
 		$allowedToSend = false;
 		$retval = true;
-		if (preg_match('/^\+?(\d+)\+\+?(\d+)$/', $to, $matches))
+		if (preg_match('/^(\+?\d+)\+(\+?\d+)$/D', $to, $matches))
 		{
 			$did = $matches[1];
 			$actualTo = $matches[2];
 		}
-		elseif (preg_match('/^\+?(\d+)$/', $to, $matches))
+		elseif (preg_match('/^(\+?\d+)$/D', $to, $matches))
 		{
 			$actualTo = $matches[1];
 		}
@@ -478,7 +486,14 @@ class Smsconnector extends FreePBX_Helpers implements BMO
 		{
 			if ($did)
 			{
-				if (in_array($did, $this->getDidsByUser($uid))) { $allowedToSend = true; }
+				// Use the assigned spelling for lookup; never guess between two DIDs.
+				$matches = array_values(array_filter($this->getDidsByUser($uid), static function ($assigned) use ($did) {
+					return ltrim($assigned, '+') === ltrim($did, '+');
+				}));
+				if (count($matches) === 1) {
+					$did = $matches[0];
+					$allowedToSend = true;
+				}
 			}
 			else
 			{
@@ -492,7 +507,7 @@ class Smsconnector extends FreePBX_Helpers implements BMO
 
 		if ($allowedToSend && $actualTo)
 		{
-			$formattedTo = (preg_match('/^[2-9][0-9]{2}[2-9][0-9]{6}$/', $actualTo)) ? '1'.$actualTo : $actualTo; // format NANP
+			$formattedTo = SmsNumber::expandDomestic($actualTo);
 
 			$adaptor = $this->FreePBX->Sms->getAdaptor($did);
 			if(is_object($adaptor)) {

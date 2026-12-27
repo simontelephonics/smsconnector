@@ -2,7 +2,7 @@
 	<rawname>smsconnector</rawname>
 	<repo>unsupported</repo>
 	<name>SMS Connector</name>
-	<version>16.0.18</version>
+	<version>16.0.19</version>
 	<category>Connectivity</category>
 	<Publisher>Simon Telephonics LLC</Publisher>
 	<info>http://wiki.freepbx.org/</info>
@@ -43,8 +43,16 @@
 				<column name="didid"/>
 			</key>
 		</table>
+		<table name="smsconnector_didww_receipts">
+			<field name="uuid" type="string" length="36" primaryKey="true"/>
+			<field name="fingerprint" type="string" length="64" notnull="true"/>
+			<field name="msgid" type="integer" notnull="false"/>
+			<field name="did" type="string" length="16" notnull="false"/>
+			<field name="notified" type="integer" notnull="true" default="0"/>
+		</table>
 	</database>
 	<changelog>
+		*16.0.19* Adds two-way text SMS via DIDWW HTTP trunks
 		*16.0.18* Adds Inteliquent (user contributed), updates Bandwidth, allow sending to short codes on Telnyx, fixes user del bug
 		*16.0.17.2* Bug fix: #62 set message to empty string if null
 		*16.0.17.1* Bug fix: replace any incoming null/unset message bodies with empty string

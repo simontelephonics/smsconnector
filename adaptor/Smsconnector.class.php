@@ -1,11 +1,17 @@
 <?php
 namespace FreePBX\modules\Sms\Adaptor;
 use PDO;
+use FreePBX\modules\Smsconnector\SmsNumber;
+use FreePBX\modules\Smsconnector\Provider\ProviderSendException;
+
+require_once __DIR__ . '/../SmsNumber.php';
+
 class Smsconnector extends \FreePBX\modules\Sms\AdaptorBase {
     // Properties to be set by parent constructor - fix for PHP8
     public $db;
     public $FreePBX;
     public $emoji;
+    private $inboundProvider;
 
     /**
      * Extend AdaptorBase send/receive methods with our specific cases
@@ -27,32 +33,14 @@ class Smsconnector extends \FreePBX\modules\Sms\AdaptorBase {
             throw new \Exception('Unable to store media: '.$e->getmessage());
         }
         
-        // Look up provider info containing name and api credentials
-        $provider     = $this->lookUpProvider($from);
-        $providerInfo = $this->FreePBX->Smsconnector->getProvider($provider);
-        if (!empty($providerInfo))
-        {
-            if (! empty($providerInfo['class']))
-            {
-                $providerInfo['class']->sendMedia($retval['id'], $to, $from, $message);
-            }
-        }
-        $retval['emid'] = $emid; // TODO: set this from API call result
-        return $retval;
+        return $this->dispatch('sendMedia', $retval, $to, $from, $message, $emid);
     }
 
     public function sendMessage($to,$from,$cnam,$message,$time=null,$adaptor=null,$emid=null,$chatId='')
     {
         $message ??= ''; // string is expected, so don't allow a null
 
-        // Clean up 'to' number if we got one with a +. Only seems to apply to mobile app. UCP
-        // and desktop apps format number before invoking this module.
-        $to = ltrim($to, '+');
-
-        if (preg_match('/^[2-9][0-9]{2}[2-9][0-9]{6}$/', $to)) // rewrite NANP for mobile app
-        {
-            $to = sprintf('1%s', $to);
-        }
+        $to = SmsNumber::internationalThreadAddress(SmsNumber::expandDomestic($to));
 
         // Store in database
         $retval = array();
@@ -66,24 +54,72 @@ class Smsconnector extends \FreePBX\modules\Sms\AdaptorBase {
             throw new \Exception('Unable to store message: '.$e->getMessage());
         }
 
-        // look up provider info containing name and api credentials
-        $provider = $this->lookUpProvider($from);
+        $providerTo = preg_match('/^\+[0-9]+$/D', $to) ? substr($to, 1) : $to;
+        return $this->dispatch('sendMessage', $retval, $providerTo, $from, $message, $emid);
+    }
 
-        $providerInfo = $this->FreePBX->Smsconnector->getProvider($provider);
-        if (!empty($providerInfo))
+    private function dispatch($method, $retval, $to, $from, $message, $emid)
+    {
+        $provider = $this->FreePBX->Smsconnector->getProvider($this->lookUpProvider($from));
+        if (!empty($provider['class']))
         {
-            if (! empty($providerInfo['class']))
+            try
             {
-                $providerInfo['class']->sendMessage($retval['id'], $to, $from, $message);
+                $provider['class']->$method($retval['id'], $to, $from, $message);
+            }
+            catch (ProviderSendException $e)
+            {
+                $retval['status'] = false;
+                $retval['message'] = $e->getMessage();
             }
         }
-        $retval['emid'] = $emid; // TODO: set this from API call result
+        $retval['emid'] = $emid;
         return $retval;
     }
 
-    public function getMessage($to,$from,$cnam,$message,$time=null,$adaptor=null,$emid=null) 
+    public function forInboundProvider($provider)
     {
-        return parent::getMessage($to, $from, $cnam, $message, $time, 'Smsconnector', $emid);
+        $connector = clone $this;
+        $connector->inboundProvider = $provider;
+        return $connector;
+    }
+
+    public function inboundRoute($to)
+    {
+        if ($this->inboundProvider === null) {
+            return null;
+        }
+        $alternate = $to;
+        if (preg_match('/^\+?[0-9]+$/D', $to)) {
+            $alternate = $to[0] === '+' ? substr($to, 1) : '+' . $to;
+        }
+        $stmt = $this->db->prepare('SELECT d.id, d.did, r.providerid, EXISTS (
+                SELECT 1 FROM sms_routing rt WHERE rt.didid = d.id AND rt.did = d.did
+                AND rt.adaptor = ? AND rt.uid IS NOT NULL
+            ) AS assigned FROM sms_dids d LEFT JOIN smsconnector_relations r ON r.didid = d.id
+            WHERE d.did IN (?, ?)');
+        $stmt->execute(['Smsconnector', (string)$to, (string)$alternate]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return count($rows) === 1 && $rows[0]['providerid'] === $this->inboundProvider ? $rows[0] : null;
+    }
+
+    private function inboundDid($to)
+    {
+        $route = $this->inboundRoute($to);
+        if ($route === null) {
+            throw new \RuntimeException('Destination does not belong to this SMS provider');
+        }
+        return $route['did'];
+    }
+
+    public function getMessage($to,$from,$cnam,$message,$time=null,$adaptor=null,$emid=null)
+    {
+        return parent::getMessage($this->inboundDid($to), $from, $cnam, $message, $time, 'Smsconnector', $emid);
+    }
+
+    public function emitSmsInboundUserEvt($msgid,$to,$from,$cnam,$message,$time,$adaptor,$emid)
+    {
+        return parent::emitSmsInboundUserEvt($msgid, $this->inboundDid($to), $from, $cnam, $message, $time, $adaptor, $emid);
     }
 
     public function updateMessageByEMID($emid,$message,$adaptor=null) 
@@ -115,9 +151,10 @@ class Smsconnector extends \FreePBX\modules\Sms\AdaptorBase {
     {
         if ($engine != "asterisk") { return; }
         $section = 'smsconnector-messages';
-        $p = '_X.';
-        $ext->add($section, $p, '', new \ext_NoOp('Processing outbound SIP SMS'));
-        $ext->add($section, $p, '', new \ext_AGI('sipsmsconn.agi'));
-        $ext->add($section, $p, '', new \ext_Hangup);
+        foreach (['_X.', '_+X.'] as $p) {
+            $ext->add($section, $p, '', new \ext_NoOp('Processing outbound SIP SMS'));
+            $ext->add($section, $p, '', new \ext_AGI('sipsmsconn.agi'));
+            $ext->add($section, $p, '', new \ext_Hangup);
+        }
     }
 }

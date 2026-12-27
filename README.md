@@ -18,6 +18,7 @@ a generic, expandable connector, with new providers added as contributed by the 
 * Bandwidth: Messaging API v2 (https://dev.bandwidth.com/apis/messaging/) (Doesn't currently support status callbacks)
 * Bulk Solutions (Bulkvs): API v1 (https://portal.bulkvs.com/api/v1.0/documentation)
 * Commio/Thinq: (https://apidocs.thinq.com/#bac2ace6-7777-47d8-931e-495b62f01799)
+* [DIDWW](#didww-setup): two-way text SMS via HTTP IN and HTTP OUT trunks (no MMS or delivery receipts)
 * Flowroute: Messaging API v2.2, webhook v2.1 (https://developer.flowroute.com/api/messages/v2.2/)
 * Inteliquent: SMS API
 * Sinch: SMS API (https://developers.sinch.com/docs/sms)
@@ -57,6 +58,17 @@ In the provider portal, set the webhook URL for inbound SMS/MMS in the format sh
 #### Adding Numbers
 
 Enter a number (DID), pick the user(s) to which the DID should be assigned, and select the provider for that number.
+
+#### DIDWW setup
+
+The 16.0.18 package above does **not** include DIDWW. Use a build containing
+the 16.0.19 change. Configure an HTTP OUT trunk for sending and an HTTP IN
+trunk for replies. **Confirm inbound SMS activation with DIDWW Support**:
+assigning a trunk alone may not enable incoming texts on your number.
+
+See the [DIDWW setup guide](docs/DIDWW.md) for the FreePBX settings, exact
+webhook headers and JSON template, storage requirements, UCP test and
+troubleshooting.
 
 ### Possible Improvements
 
