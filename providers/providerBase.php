@@ -2,6 +2,9 @@
 
 namespace FreePBX\modules\Smsconnector\Provider;
 
+// Only explicit provider rejections are translated to the adaptor's failure result.
+class ProviderSendException extends \RuntimeException {}
+
 abstract class providerBase  
 {
     protected $FreePBX;

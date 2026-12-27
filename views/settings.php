@@ -24,7 +24,7 @@
 								<i class="fa fa-question-circle fpbx-help-icon" data-for="%%__PREFIXLINE__%%"></i>
 							</div>
 							<div class="col-md-9">
-								<input type="text" class="form-control %%__CLASS__%%" %%__OTHER_TAGS__%% id="%%__PREFIXLINE__%%" name="providers[%%__NAMERAW__%%][%%__KEY__%%]" value="%%__VAL__%%">
+								<input type="%%__TYPE__%%" class="form-control %%__CLASS__%%" %%__OTHER_TAGS__%% id="%%__PREFIXLINE__%%" name="providers[%%__NAMERAW__%%][%%__KEY__%%]" value="%%__VAL__%%">
 							</div>
 						</div>
 					</div>
@@ -90,18 +90,20 @@
 			$info_line   = $info['configs'][$key_data];
 			$prefixline  = $nameraw.'-'.$key_data;
 			$class_input = empty($info_line['class']) 		? '' : $info_line['class'];
-			$tags 		.= empty($info_line['placeholder']) ? '' : sprintf(' placeholder="%s" ', $info_line['placeholder']);
+			$tags 		.= empty($info_line['placeholder']) ? '' : sprintf(' placeholder="%s" ', htmlspecialchars($info_line['placeholder'], ENT_QUOTES, 'UTF-8'));
 
 			$replace = array(
 				"%%__PREFIXLINE__%%" => $prefixline,
+				"%%__NAMERAW__%%"    => $nameraw,
+				"%%__TYPE__%%"       => ($info_line['type'] ?? '') === 'password' ? 'password' : 'text',
 				"%%__LABEL__%%" 	 => $info_line['label'],
 				"%%__CLASS__%%" 	 => $class_input,
 				"%%__OTHER_TAGS__%%" => $tags,
 				"%%__KEY__%%" 		 => $key_data,
-				"%%__VAL__%%" 		 => $value_data,
+				"%%__VAL__%%" 		 => htmlspecialchars($value_data, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
 				"%%__HELP__%%" 		 => $info_line['help'],
 			);
-			$html_lines .= str_replace(array_keys($replace), array_values($replace), $template_opt);
+			$html_lines .= strtr($template_opt, $replace);
 		}
 		if (! empty($webhook))
 		{
@@ -110,20 +112,18 @@
 			$replace  = array(
 				"%%__PREFIXLINE__%%" => $nameraw.'-webhook',
 				"%%__ID_WEBHOOK__%%" => $nameraw . "_webhook",
-				"%%__WEBHOOK__%%" 	 => $webhook,
+				"%%__WEBHOOK__%%" 	 => htmlspecialchars($webhook, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
 				"%%__HELP__%%" 		 => $help,
 			);
 			$html_lines .= str_replace(array_keys($replace), array_values($replace), $template_webhook);
 		}
 
-		// NOTE!! The order of the array is important because if %%__OPTIONS_LINES__%% is not defined
-		// before %%__NAMERAW__%% the lines using the %%__NAMERAW__%% tag will not be replaced.
 		$replace = array(
 			"%%__OPTIONS_LINES__%%" => $html_lines,
 			"%%__NAME__%%" 			=> $name,
 			"%%__NAMERAW__%%" 	 	=> $nameraw,
 		);
-		echo str_replace(array_keys($replace), array_values($replace), $template_sec);
+		echo strtr($template_sec, $replace);
 	}
 ?>
 </form>

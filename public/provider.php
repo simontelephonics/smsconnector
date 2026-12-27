@@ -24,7 +24,7 @@ if (! empty($sms['provider']))
         $connector = $freepbx->Sms->loadAdaptor('Smsconnector');
         try 
         {
-            $code = $availableProviders[$provider]['class']->callPublic($connector);
+            $code = $availableProviders[$provider]['class']->callPublic($connector->forInboundProvider($provider));
             if ($code !== "")
             {
                 freepbx_log(FPBX_LOG_INFO, sprintf(_("Webhook (%s): Return Code %s"), $provider, $code));
